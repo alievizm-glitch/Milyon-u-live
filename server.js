@@ -87,18 +87,22 @@ function handleCommentVote(userId, commentText) {
   broadcast(calcStats());
 }
 
-function loadConnector() {
+function loadConnectorWithDetail() {
   try {
-    return require('tiktok-live-connector');
+    return { pkg: require('tiktok-live-connector'), installErr: null };
   } catch (e) {
     try {
       execSync('npm install --no-save tiktok-live-connector@^1.2.5', {
-        stdio: 'ignore',
+        stdio: 'pipe',
         timeout: 60000
       });
-      return require('tiktok-live-connector');
+      return { pkg: require('tiktok-live-connector'), installErr: null };
     } catch (err) {
-      return null;
+      const detail =
+        (err && err.stderr && err.stderr.toString().trim().slice(-140)) ||
+        (err && err.message) ||
+        'npm install xetasi';
+      return { pkg: null, installErr: detail };
     }
   }
 }
@@ -125,11 +129,17 @@ async function connectToTikTok(username) {
 
   connectedUser = cleanUser;
 
+  const { pkg, installErr } = loadConnectorWithDetail();
+  if (!pkg) {
+    const errMsg = 'Paket qurulmadı (@' + cleanUser + '): ' + installErr;
+    broadcast({ type: 'status', connected: false, text: errMsg });
+    return { ok: false, error: errMsg };
+  }
+
   try {
-    const pkg = loadConnector();
     const Connector = getConnectorClass(pkg);
     if (typeof Connector !== 'function') {
-      throw new Error('Connector tapilmadi');
+      throw new Error('Connector funksiyasi tapilmadi');
     }
 
     const conn = new Connector(cleanUser, {
@@ -156,7 +166,8 @@ async function connectToTikTok(username) {
     broadcast({ type: 'status', connected: true, text: msg });
     return { ok: true, message: msg };
   } catch (err) {
-    const errMsg = 'Qoşulmadı (@' + cleanUser + '): Canlı yayım açıq olmalıdır.';
+    const reason = (err && err.message) || 'Bağlantı xətası';
+    const errMsg = 'Qoşulmadı (@' + cleanUser + '): ' + reason;
     broadcast({ type: 'status', connected: false, text: errMsg });
     return { ok: false, error: errMsg };
   }
