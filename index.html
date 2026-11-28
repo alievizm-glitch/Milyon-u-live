@@ -3,33 +3,35 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Milyonçu Canlı Oyun</title>
+  <title>Milyonçu Canlı Chat Oyunu</title>
   <style>
     * { box-sizing: border-box; font-family: Arial, sans-serif; }
     body {
       margin: 0;
       background: #060913;
       color: #fff;
-      padding: 14px;
+      padding: 12px;
     }
     .wrap {
-      max-width: 540px;
+      max-width: 560px;
       margin: 0 auto;
       background: #10172d;
       border: 1px solid #28386b;
       border-radius: 16px;
-      padding: 16px;
+      padding: 15px;
     }
     .top {
       display: flex;
       justify-content: space-between;
-      gap: 8px;
+      align-items: center;
+      gap: 6px;
       margin-bottom: 12px;
+      flex-wrap: wrap;
     }
     .pill {
       background: #1a2752;
       color: #ffd166;
-      padding: 7px 12px;
+      padding: 6px 11px;
       border-radius: 999px;
       font-weight: bold;
       font-size: 13px;
@@ -39,20 +41,20 @@
       border: 2px solid #3c69ff;
       border-radius: 14px;
       padding: 16px;
-      min-height: 80px;
+      min-height: 84px;
       display: flex;
       align-items: center;
       justify-content: center;
       text-align: center;
       font-size: 18px;
       font-weight: bold;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     .grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 14px;
+      gap: 9px;
+      margin-bottom: 12px;
     }
     .opt {
       background: #162142;
@@ -70,13 +72,13 @@
     .btns {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 14px;
+      gap: 7px;
+      margin-bottom: 12px;
     }
     .btn {
       border: none;
       border-radius: 10px;
-      padding: 10px 12px;
+      padding: 9px 11px;
       font-size: 13px;
       font-weight: bold;
       cursor: pointer;
@@ -85,14 +87,20 @@
     }
     .btn.gold { background: #d49415; color: #090d16; }
     .btn.green { background: #187a43; color: #fff; }
+    .btn.muted { background: #374151; color: #d1d5db; }
     .poll {
       background: #090e1e;
       border-radius: 12px;
       padding: 12px;
+      margin-bottom: 12px;
     }
     .row { margin-bottom: 8px; font-size: 13px; }
+    .row-head {
+      display: flex;
+      justify-content: space-between;
+    }
     .bar {
-      height: 10px;
+      height: 11px;
       background: #1a2547;
       border-radius: 6px;
       overflow: hidden;
@@ -101,29 +109,41 @@
     .fill {
       height: 100%;
       width: 0%;
-      background: #4ea8de;
+      background: linear-gradient(90deg, #3b82f6, #38bdf8);
       transition: width 0.25s;
     }
-    .vote-quick {
+    .setup {
+      background: #090e1e;
+      border: 1px solid #223261;
+      border-radius: 12px;
+      padding: 11px;
+      font-size: 12px;
+    }
+    .setup-row {
       display: flex;
       gap: 6px;
-      margin-top: 10px;
+      margin-bottom: 7px;
     }
-    .vote-quick button {
+    input {
       flex: 1;
-      padding: 8px;
-      border: none;
+      padding: 8px 10px;
       border-radius: 8px;
-      background: #21356e;
+      border: 1px solid #2e427d;
+      background: #111933;
       color: #fff;
+      font-size: 12px;
+    }
+    .status {
+      color: #93c5fd;
       font-weight: bold;
-      cursor: pointer;
+      margin-top: 4px;
     }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="top">
+      <div class="pill" id="step">Sual 1/30</div>
       <div class="pill" id="prize">100 AZN</div>
       <div class="pill" id="timer">30s</div>
     </div>
@@ -140,55 +160,123 @@
     <div class="btns">
       <button class="btn gold" id="b50" onclick="fiftyFifty()">50/50</button>
       <button class="btn green" onclick="nextQ()">Növbəti Sual</button>
-      <button class="btn" onclick="clearVotes()">Səsləri Sıfırla</button>
+      <button class="btn" onclick="resetServerVotes()">Səsləri Sıfırla</button>
+      <button class="btn" id="sndBtn" onclick="toggleSound()">Səs: AÇIQ</button>
     </div>
 
     <div class="poll">
-      <div style="font-weight:bold; margin-bottom:8px;">
-        Zalım Köməyi — Səs sayı: <span id="total">0</span>
+      <div style="font-weight:bold; margin-bottom:8px; display:flex; justify-content:space-between;">
+        <span>Canlı Chat Səsverməsi (A, B, C, D yazın)</span>
+        <span>Cəmi: <strong id="total">0</strong></span>
       </div>
 
       <div class="row">
-        <div>A: <span id="pA">0%</span></div>
+        <div class="row-head"><span>A variantı</span><span><strong id="pA">0%</strong> (<span id="cA">0</span>)</span></div>
         <div class="bar"><div class="fill" id="fA"></div></div>
       </div>
       <div class="row">
-        <div>B: <span id="pB">0%</span></div>
+        <div class="row-head"><span>B variantı</span><span><strong id="pB">0%</strong> (<span id="cB">0</span>)</span></div>
         <div class="bar"><div class="fill" id="fB"></div></div>
       </div>
       <div class="row">
-        <div>C: <span id="pC">0%</span></div>
+        <div class="row-head"><span>C variantı</span><span><strong id="pC">0%</strong> (<span id="cC">0</span>)</span></div>
         <div class="bar"><div class="fill" id="fC"></div></div>
       </div>
       <div class="row">
-        <div>D: <span id="pD">0%</span></div>
+        <div class="row-head"><span>D variantı</span><span><strong id="pD">0%</strong> (<span id="cD">0</span>)</span></div>
         <div class="bar"><div class="fill" id="fD"></div></div>
       </div>
+    </div>
 
-      <div class="vote-quick">
-        <button onclick="addVote('A')">+A</button>
-        <button onclick="addVote('B')">+B</button>
-        <button onclick="addVote('C')">+C</button>
-        <button onclick="addVote('D')">+D</button>
+    <div class="setup">
+      <div class="setup-row">
+        <input id="serverUrl" placeholder="Server linki (məs: https://milyoncu.koyeb.app)" />
       </div>
+      <div class="setup-row">
+        <input id="tiktokUser" placeholder="TikTok istifadəçi adın (@ işarəsiz)" />
+        <button class="btn green" onclick="connectAll()">Canlıya Qoşul</button>
+      </div>
+      <div class="status" id="statusText">Server linkini və TikTok adını yazıb "Canlıya Qoşul" bas.</div>
     </div>
   </div>
 
   <script>
     const qs = [
       { q: "Azərbaycanın paytaxtı hansı şəhərdir?", o: { A: "Gəncə", B: "Bakı", C: "Sumqayıt", D: "Şəki" }, a: "B", p: "100 AZN" },
-      { q: "1 dəqiqədə neçə saniyə var?", o: { A: "30", B: "45", C: "60", D: "100" }, a: "C", p: "500 AZN" },
-      { q: "Yerin təbii peyki hansıdır?", o: { A: "Ay", B: "Mars", C: "Günəş", D: "Venera" }, a: "A", p: "1,000 AZN" },
-      { q: "Hansı rəng əsas rənglərdən biridir?", o: { A: "Çəhrayı", B: "Mavi", C: "Bənövşəyi", D: "Boz" }, a: "B", p: "5,000 AZN" }
+      { q: "1 dəqiqədə neçə saniyə var?", o: { A: "30", B: "45", C: "60", D: "100" }, a: "C", p: "200 AZN" },
+      { q: "Yerin təbii peyki hansıdır?", o: { A: "Ay", B: "Mars", C: "Günəş", D: "Venera" }, a: "A", p: "300 AZN" },
+      { q: "İlin neçə fəsli var?", o: { A: "2", B: "3", C: "4", D: "6" }, a: "C", p: "500 AZN" },
+      { q: "Azərbaycanın dövlət bayrağında neçə rəng var?", o: { A: "2", B: "3", C: "4", D: "5" }, a: "B", p: "1,000 AZN" },
+      { q: "Su normal şəraitdə neçə dərəcədə donur?", o: { A: "0°C", B: "10°C", C: "-10°C", D: "100°C" }, a: "A", p: "2,000 AZN" },
+      { q: "Hansı heyvan məməli deyil?", o: { A: "Delfin", B: "Yarasa", C: "Timsah", D: "Ayı" }, a: "C", p: "3,000 AZN" },
+      { q: "Dünyanın ən böyük okeanı hansıdır?", o: { A: "Atlantik", B: "Hind", C: "Şimal Buzlu", D: "Sakit" }, a: "D", p: "5,000 AZN" },
+      { q: "12 × 12 neçə edir?", o: { A: "124", B: "144", C: "132", D: "148" }, a: "B", p: "8,000 AZN" },
+      { q: "Xəzər dənizi coğrafi cəhətdən nə sayılır?", o: { A: "Böyük göl", B: "Okean körfəzi", C: "Çay mənsəbi", D: "Boğaz" }, a: "A", p: "12,000 AZN" },
+      { q: "Kimyəvi elementlərdən 'Au' hansını bildirir?", o: { A: "Gümüş", B: "Mis", C: "Qızıl", D: "Alüminium" }, a: "C", p: "16,000 AZN" },
+      { q: "Şahmat taxtasında cəmi neçə xana var?", o: { A: "48", B: "64", C: "72", D: "84" }, a: "B", p: "24,000 AZN" },
+      { q: "İşıq sürəti vakuumda təxminən nə qədərdir?", o: { A: "300,000 km/s", B: "150,000 km/s", C: "30,000 km/s", D: "1,000,000 km/s" }, a: "A", p: "32,000 AZN" },
+      { q: "İnsan bədənində ən böyük orqan hansıdır?", o: { A: "Qaraciyər", B: "Ağciyər", C: "Dəri", D: "Ürək" }, a: "C", p: "48,000 AZN" },
+      { q: "'Mona Liza' əsərinin müəllifi kimdir?", o: { A: "Mikelancelo", B: "Leonardo da Vinçi", C: "Rafael", D: "Donatello" }, a: "B", p: "64,000 AZN" },
+      { q: "Futbolda əsas vaxt neçə dəqiqədir?", o: { A: "80", B: "90", C: "100", D: "75" }, a: "B", p: "80,000 AZN" },
+      { q: "Türkiyənin paytaxtı hansı şəhərdir?", o: { A: "İstanbul", B: "İzmir", C: "Ankara", D: "Antalya" }, a: "C", p: "100,000 AZN" },
+      { q: "Hansı planetdə həlqələr daha məşhurdur?", o: { A: "Saturn", B: "Mars", C: "Merkuri", D: "Venera" }, a: "A", p: "125,000 AZN" },
+      { q: "1 kilobayt neçə baytdır (ikilik sistemdə)?", o: { A: "1000", B: "512", C: "1024", D: "2048" }, a: "C", p: "150,000 AZN" },
+      { q: "Nizami Gəncəvi hansı əsərin müəllifidir?", o: { A: "Dədə Qorqud", B: "Xəmsə", C: "Koroğlu", D: "Səfillər" }, a: "B", p: "200,000 AZN" },
+      { q: "Günəş sistemində ən böyük planet hansıdır?", o: { A: "Yupiter", B: "Neptun", C: "Uran", D: "Mars" }, a: "A", p: "250,000 AZN" },
+      { q: "Qız Qalası hansı şəhərdə yerləşir?", o: { A: "Şuşa", B: "Bakı", C: "Lənkəran", D: "Quba" }, a: "B", p: "300,000 AZN" },
+      { q: "Olimpiya oyunları adətən neçə ildən bir keçirilir?", o: { A: "2", B: "3", C: "4", D: "5" }, a: "C", p: "400,000 AZN" },
+      { q: "Suyun kimyəvi formulu hansıdır?", o: { A: "CO2", B: "H2O", C: "O2", D: "NaCl" }, a: "B", p: "500,000 AZN" },
+      { q: "Hansı dil veb səhifələrin strukturunu qurur?", o: { A: "HTML", B: "SQL", C: "C++", D: "Bash" }, a: "A", p: "600,000 AZN" },
+      { q: "Dünyanın ən uzun çayı hansı hesab olunur?", o: { A: "Nil", B: "Dunay", C: "Volqa", D: "Kür" }, a: "A", p: "700,000 AZN" },
+      { q: "15 × 4 + 10 ifadəsinin cavabı neçədir?", o: { A: "60", B: "70", C: "80", D: "50" }, a: "B", p: "800,000 AZN" },
+      { q: "Qitələrin sayı adətən neçə götürülür?", o: { A: "5", B: "6", C: "7", D: "8" }, a: "C", p: "900,000 AZN" },
+      { q: "Hansı qaz bitkilərin fotosintezi üçün əsasdır?", o: { A: "Karbon qazı", B: "Helium", C: "Neon", D: "Arqon" }, a: "A", p: "950,000 AZN" },
+      { q: "Milyonçu oyununun klassik zirvə məbləği nədir?", o: { A: "500,000", B: "1,000,000", C: "2,000,000", D: "5,000,000" }, a: "B", p: "1,000,000 AZN" }
     ];
 
     let idx = 0;
     let sec = 30;
     let intv = null;
-    let votes = { A: 0, B: 0, C: 0, D: 0 };
+    let soundOn = true;
+    let audioCtx = null;
+    let ws = null;
+
+    function playTone(freq, dur, type = 'sine', delay = 0) {
+      if (!soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const start = audioCtx.currentTime + delay;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.11, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(start);
+        osc.stop(start + dur);
+      } catch (e) {}
+    }
+
+    function sfxClick() { playTone(520, 0.07, 'triangle'); }
+    function sfx5050() { playTone(440, 0.12, 'sawtooth', 0); playTone(330, 0.14, 'sawtooth', 0.12); }
+    function sfxCorrect() { playTone(523, 0.14, 'triangle', 0); playTone(659, 0.14, 'triangle', 0.14); playTone(784, 0.28, 'triangle', 0.28); }
+    function sfxWrong() { playTone(240, 0.22, 'sawtooth', 0); playTone(170, 0.32, 'sawtooth', 0.2); }
+    function sfxTimeUp() { playTone(300, 0.15, 'square', 0); playTone(220, 0.25, 'square', 0.16); }
+
+    function toggleSound() {
+      soundOn = !soundOn;
+      const btn = document.getElementById('sndBtn');
+      btn.textContent = soundOn ? "Səs: AÇIQ" : "Səs: SÖNÜLÜ";
+      btn.className = soundOn ? "btn" : "btn muted";
+      if (soundOn) sfxClick();
+    }
 
     function render() {
       const item = qs[idx % qs.length];
+      document.getElementById('step').textContent = `Sual ${(idx % qs.length) + 1}/${qs.length}`;
       document.getElementById('prize').textContent = item.p;
       document.getElementById('qText').textContent = item.q;
       ['A', 'B', 'C', 'D'].forEach(k => {
@@ -207,51 +295,113 @@
       intv = setInterval(() => {
         sec--;
         document.getElementById('timer').textContent = Math.max(0, sec) + "s";
-        if (sec <= 0) clearInterval(intv);
+        if (sec > 0 && sec <= 5) playTone(880, 0.06, 'sine');
+        if (sec <= 0) {
+          clearInterval(intv);
+          sfxTimeUp();
+        }
       }, 1000);
     }
 
     function answer(ch) {
+      clearInterval(intv);
       const item = qs[idx % qs.length];
       ['A', 'B', 'C', 'D'].forEach(k => {
         const el = document.getElementById('opt' + k);
         if (k === item.a) el.classList.add('ok');
         else if (k === ch) el.classList.add('no');
       });
+      if (ch === item.a) sfxCorrect();
+      else sfxWrong();
     }
 
     function fiftyFifty() {
       const item = qs[idx % qs.length];
-      const wrong = ['A', 'B', 'C', 'D'].filter(k => k !== item.a).slice(0, 2);
-      wrong.forEach(k => document.getElementById('opt' + k).classList.add('dim'));
+      ['A', 'B', 'C', 'D'].filter(k => k !== item.a).slice(0, 2).forEach(k => {
+        document.getElementById('opt' + k).classList.add('dim');
+      });
       document.getElementById('b50').disabled = true;
+      sfx5050();
     }
 
-    function addVote(ch) {
-      votes[ch]++;
-      drawVotes();
-    }
-
-    function clearVotes() {
-      votes = { A: 0, B: 0, C: 0, D: 0 };
-      drawVotes();
-    }
-
-    function drawVotes() {
-      const sum = votes.A + votes.B + votes.C + votes.D;
-      document.getElementById('total').textContent = sum;
+    function updatePoll(stats) {
+      document.getElementById('total').textContent = stats.total || 0;
       ['A', 'B', 'C', 'D'].forEach(k => {
-        const pct = sum === 0 ? 0 : Math.round((votes[k] / sum) * 100);
+        const pct = (stats.percents && stats.percents[k]) || 0;
+        const cnt = (stats.counts && stats.counts[k]) || 0;
         document.getElementById('p' + k).textContent = pct + "%";
+        document.getElementById('c' + k).textContent = cnt;
         document.getElementById('f' + k).style.width = pct + "%";
       });
     }
 
+    async function resetServerVotes() {
+      updatePoll({ total: 0, counts: { A: 0, B: 0, C: 0, D: 0 }, percents: { A: 0, B: 0, C: 0, D: 0 } });
+      sfxClick();
+      const base = document.getElementById('serverUrl').value.trim().replace(/\/+$/, '');
+      if (!base) return;
+      try { await fetch(base + '/reset', { method: 'POST' }); } catch (e) {}
+    }
+
     function nextQ() {
       idx++;
-      clearVotes();
+      resetServerVotes();
       render();
     }
+
+    async function connectAll() {
+      const base = document.getElementById('serverUrl').value.trim().replace(/\/+$/, '');
+      const user = document.getElementById('tiktokUser').value.trim().replace(/^@/, '');
+      const st = document.getElementById('statusText');
+
+      if (!base) {
+        st.textContent = "Əvvəlcə server linkini daxil et.";
+        return;
+      }
+
+      localStorage.setItem('m_server', base);
+      if (user) localStorage.setItem('m_user', user);
+
+      const wsUrl = base.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:');
+      if (ws) ws.close();
+
+      st.textContent = "Serverə qoşulur...";
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = async () => {
+        st.textContent = "Serverə qoşuldu. TikTok canlı otağı yoxlanılır...";
+        if (user) {
+          try {
+            const res = await fetch(base + '/connect-tiktok', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ username: user })
+            });
+            const data = await res.json();
+            st.textContent = data.message || data.error || "Hazırdır";
+          } catch (e) {
+            st.textContent = "TikTok bağlantısı göndərilmədi.";
+          }
+        }
+      };
+
+      ws.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(ev.data);
+          if (data.type === 'votes') updatePoll(data);
+          if (data.type === 'status') st.textContent = data.text;
+        } catch (e) {}
+      };
+
+      ws.onerror = () => {
+        st.textContent = "Serverə bağlanmaq olmadı. Linki yoxla.";
+      };
+    }
+
+    const savedServer = localStorage.getItem('m_server');
+    const savedUser = localStorage.getItem('m_user');
+    if (savedServer) document.getElementById('serverUrl').value = savedServer;
+    if (savedUser) document.getElementById('tiktokUser').value = savedUser;
 
     render();
   </script>
