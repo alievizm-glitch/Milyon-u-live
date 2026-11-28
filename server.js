@@ -1,7 +1,7 @@
 const express = require('express');
 const http = require('http');
 const WebSocket = require('ws');
-const tiktokPkg = require('tiktok-live-connector');
+const { execSync } = require('child_process');
 
 const app = express();
 const server = http.createServer(app);
@@ -87,13 +87,30 @@ function handleCommentVote(userId, commentText) {
   broadcast(calcStats());
 }
 
-function getConnectorClass() {
+function loadConnector() {
+  try {
+    return require('tiktok-live-connector');
+  } catch (e) {
+    try {
+      execSync('npm install --no-save tiktok-live-connector@^1.2.5', {
+        stdio: 'ignore',
+        timeout: 60000
+      });
+      return require('tiktok-live-connector');
+    } catch (err) {
+      return null;
+    }
+  }
+}
+
+function getConnectorClass(pkg) {
+  if (!pkg) return null;
   return (
-    tiktokPkg.WebcastPushConnection ||
-    tiktokPkg.TikTokLiveConnection ||
-    (tiktokPkg.default && (tiktokPkg.default.WebcastPushConnection || tiktokPkg.default.TikTokLiveConnection)) ||
-    tiktokPkg.default ||
-    tiktokPkg
+    pkg.WebcastPushConnection ||
+    pkg.TikTokLiveConnection ||
+    (pkg.default && (pkg.default.WebcastPushConnection || pkg.default.TikTokLiveConnection)) ||
+    pkg.default ||
+    pkg
   );
 }
 
@@ -109,7 +126,8 @@ async function connectToTikTok(username) {
   connectedUser = cleanUser;
 
   try {
-    const Connector = getConnectorClass();
+    const pkg = loadConnector();
+    const Connector = getConnectorClass(pkg);
     if (typeof Connector !== 'function') {
       throw new Error('Connector tapilmadi');
     }
