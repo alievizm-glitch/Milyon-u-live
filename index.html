@@ -3,60 +3,60 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Milyonçu LIVE</title>
+  <title>Milyonçu Canlı Oyun</title>
   <style>
     * { box-sizing: border-box; font-family: Arial, sans-serif; }
     body {
       margin: 0;
-      background: #070b19;
+      background: #060913;
       color: #fff;
       padding: 14px;
     }
-    .box {
+    .wrap {
       max-width: 540px;
       margin: 0 auto;
-      background: #111830;
-      border: 1px solid #263566;
+      background: #10172d;
+      border: 1px solid #28386b;
       border-radius: 16px;
       padding: 16px;
     }
     .top {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      gap: 8px;
       margin-bottom: 12px;
-      font-size: 14px;
     }
-    .badge {
-      background: #1d2b57;
-      padding: 6px 10px;
-      border-radius: 999px;
+    .pill {
+      background: #1a2752;
       color: #ffd166;
+      padding: 7px 12px;
+      border-radius: 999px;
       font-weight: bold;
+      font-size: 13px;
     }
-    .question {
-      background: #0b1022;
-      border: 2px solid #3b66f5;
+    .qbox {
+      background: #090e1e;
+      border: 2px solid #3c69ff;
       border-radius: 14px;
       padding: 16px;
-      font-size: 18px;
-      font-weight: bold;
-      text-align: center;
-      margin-bottom: 14px;
-      min-height: 76px;
+      min-height: 80px;
       display: flex;
       align-items: center;
       justify-content: center;
+      text-align: center;
+      font-size: 18px;
+      font-weight: bold;
+      margin-bottom: 14px;
     }
-    .options {
+    .grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
       margin-bottom: 14px;
     }
     .opt {
-      background: #172244;
-      border: 1px solid #38529e;
+      background: #162142;
+      border: 1px solid #3955a6;
       color: #fff;
       padding: 12px;
       border-radius: 12px;
@@ -64,258 +64,196 @@
       text-align: left;
       cursor: pointer;
     }
-    .opt.hidden { opacity: 0.2; pointer-events: none; }
-    .opt.correct { background: #136f3a; border-color: #2ee57d; }
-    .opt.wrong { background: #7a1c24; border-color: #ff5c6c; }
-    .controls {
+    .opt.dim { opacity: 0.2; pointer-events: none; }
+    .opt.ok { background: #146c38; border-color: #2ee67b; }
+    .opt.no { background: #781b24; border-color: #ff5c6c; }
+    .btns {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
       margin-bottom: 14px;
     }
-    button.btn {
-      background: #2848a8;
-      color: #fff;
+    .btn {
       border: none;
-      padding: 10px 12px;
       border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
       font-weight: bold;
       cursor: pointer;
-      font-size: 13px;
+      background: #2748ab;
+      color: #fff;
     }
-    button.btn.gold { background: #c98a12; color: #090d16; }
+    .btn.gold { background: #d49415; color: #090d16; }
+    .btn.green { background: #187a43; color: #fff; }
     .poll {
-      background: #0b1022;
+      background: #090e1e;
       border-radius: 12px;
       padding: 12px;
-      font-size: 13px;
     }
-    .bar-row { margin-bottom: 8px; }
-    .bar-bg {
+    .row { margin-bottom: 8px; font-size: 13px; }
+    .bar {
       height: 10px;
-      background: #1c2747;
+      background: #1a2547;
       border-radius: 6px;
       overflow: hidden;
       margin-top: 4px;
     }
-    .bar-fill {
+    .fill {
       height: 100%;
       width: 0%;
       background: #4ea8de;
       transition: width 0.25s;
     }
-    .url-row {
-      margin-top: 12px;
+    .vote-quick {
       display: flex;
       gap: 6px;
+      margin-top: 10px;
     }
-    input {
+    .vote-quick button {
       flex: 1;
-      padding: 8px 10px;
+      padding: 8px;
+      border: none;
       border-radius: 8px;
-      border: 1px solid #2e427d;
-      background: #090e1d;
+      background: #21356e;
       color: #fff;
-      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
     }
   </style>
 </head>
 <body>
-  <div class="box">
+  <div class="wrap">
     <div class="top">
-      <div class="badge" id="prize">Mükafat: 100 AZN</div>
-      <div class="badge" id="timer">Vaxt: 25s</div>
+      <div class="pill" id="prize">100 AZN</div>
+      <div class="pill" id="timer">30s</div>
     </div>
 
-    <div class="question" id="questionText">Sual yüklənir...</div>
+    <div class="qbox" id="qText">Sual yüklənir...</div>
 
-    <div class="options">
-      <button class="opt" id="optA" onclick="checkAnswer('A')">A: ...</button>
-      <button class="opt" id="optB" onclick="checkAnswer('B')">B: ...</button>
-      <button class="opt" id="optC" onclick="checkAnswer('C')">C: ...</button>
-      <button class="opt" id="optD" onclick="checkAnswer('D')">D: ...</button>
+    <div class="grid">
+      <button class="opt" id="optA" onclick="answer('A')">A: ...</button>
+      <button class="opt" id="optB" onclick="answer('B')">B: ...</button>
+      <button class="opt" id="optC" onclick="answer('C')">C: ...</button>
+      <button class="opt" id="optD" onclick="answer('D')">D: ...</button>
     </div>
 
-    <div class="controls">
-      <button class="btn gold" id="btn5050" onclick="use5050()">50/50</button>
-      <button class="btn" onclick="resetVotes()">Səsləri Sıfırla</button>
-      <button class="btn" onclick="nextQuestion()">Növbəti Sual</button>
-      <button class="btn" onclick="testSim()">Test Səs Ver</button>
+    <div class="btns">
+      <button class="btn gold" id="b50" onclick="fiftyFifty()">50/50</button>
+      <button class="btn green" onclick="nextQ()">Növbəti Sual</button>
+      <button class="btn" onclick="clearVotes()">Səsləri Sıfırla</button>
     </div>
 
     <div class="poll">
-      <div style="margin-bottom:8px; font-weight:bold;">
-        Zalım Köməyi (Chat) — Cəmi səs: <span id="totalVotes">0</span>
+      <div style="font-weight:bold; margin-bottom:8px;">
+        Zalım Köməyi — Səs sayı: <span id="total">0</span>
       </div>
-      <div class="bar-row">
-        <div>A: <span id="pctA">0%</span></div>
-        <div class="bar-bg"><div class="bar-fill" id="barA"></div></div>
-      </div>
-      <div class="bar-row">
-        <div>B: <span id="pctB">0%</span></div>
-        <div class="bar-bg"><div class="bar-fill" id="barB"></div></div>
-      </div>
-      <div class="bar-row">
-        <div>C: <span id="pctC">0%</span></div>
-        <div class="bar-bg"><div class="bar-fill" id="barC"></div></div>
-      </div>
-      <div class="bar-row">
-        <div>D: <span id="pctD">0%</span></div>
-        <div class="bar-bg"><div class="bar-fill" id="barD"></div></div>
-      </div>
-    </div>
 
-    <div class="url-row">
-      <input id="serverUrl" placeholder="https://senin-server.onrender.com" />
-      <button class="btn" onclick="connectServer()">Bağlan</button>
-    </div>
-    <div id="connStatus" style="margin-top:6px; font-size:12px; color:#9bb0e8;">
-      Server ünvanını daxil edib "Bağlan" bas.
+      <div class="row">
+        <div>A: <span id="pA">0%</span></div>
+        <div class="bar"><div class="fill" id="fA"></div></div>
+      </div>
+      <div class="row">
+        <div>B: <span id="pB">0%</span></div>
+        <div class="bar"><div class="fill" id="fB"></div></div>
+      </div>
+      <div class="row">
+        <div>C: <span id="pC">0%</span></div>
+        <div class="bar"><div class="fill" id="fC"></div></div>
+      </div>
+      <div class="row">
+        <div>D: <span id="pD">0%</span></div>
+        <div class="bar"><div class="fill" id="fD"></div></div>
+      </div>
+
+      <div class="vote-quick">
+        <button onclick="addVote('A')">+A</button>
+        <button onclick="addVote('B')">+B</button>
+        <button onclick="addVote('C')">+C</button>
+        <button onclick="addVote('D')">+D</button>
+      </div>
     </div>
   </div>
 
   <script>
-    const questions = [
-      {
-        q: "Azərbaycanın paytaxtı hansı şəhərdir?",
-        opts: { A: "Gəncə", B: "Bakı", C: "Sumqayıt", D: "Şəki" },
-        ans: "B",
-        prize: "100 AZN"
-      },
-      {
-        q: "1 saat neçə saniyədir?",
-        opts: { A: "600", B: "1800", C: "3600", D: "7200" },
-        ans: "C",
-        prize: "500 AZN"
-      },
-      {
-        q: "Günəş sistemində Günəşə ən yaxın planet hansıdır?",
-        opts: { A: "Mars", B: "Venera", C: "Merkuri", D: "Yupiter" },
-        ans: "C",
-        prize: "1,000 AZN"
-      }
+    const qs = [
+      { q: "Azərbaycanın paytaxtı hansı şəhərdir?", o: { A: "Gəncə", B: "Bakı", C: "Sumqayıt", D: "Şəki" }, a: "B", p: "100 AZN" },
+      { q: "1 dəqiqədə neçə saniyə var?", o: { A: "30", B: "45", C: "60", D: "100" }, a: "C", p: "500 AZN" },
+      { q: "Yerin təbii peyki hansıdır?", o: { A: "Ay", B: "Mars", C: "Günəş", D: "Venera" }, a: "A", p: "1,000 AZN" },
+      { q: "Hansı rəng əsas rənglərdən biridir?", o: { A: "Çəhrayı", B: "Mavi", C: "Bənövşəyi", D: "Boz" }, a: "B", p: "5,000 AZN" }
     ];
 
-    let qIndex = 0;
-    let timeLeft = 25;
-    let timerInterval = null;
-    let socket = null;
+    let idx = 0;
+    let sec = 30;
+    let intv = null;
+    let votes = { A: 0, B: 0, C: 0, D: 0 };
 
-    function getBaseUrl() {
-      const val = document.getElementById('serverUrl').value.trim().replace(/\/+$/, '');
-      if (val) localStorage.setItem('milyoncu_server', val);
-      return val || localStorage.getItem('milyoncu_server') || '';
-    }
-
-    function renderQuestion() {
-      const item = questions[qIndex % questions.length];
-      document.getElementById('prize').textContent = 'Mükafat: ' + item.prize;
-      document.getElementById('questionText').textContent = item.q;
-      ['A', 'B', 'C', 'D'].forEach((k) => {
+    function render() {
+      const item = qs[idx % qs.length];
+      document.getElementById('prize').textContent = item.p;
+      document.getElementById('qText').textContent = item.q;
+      ['A', 'B', 'C', 'D'].forEach(k => {
         const el = document.getElementById('opt' + k);
-        el.textContent = `${k}: ${item.opts[k]}`;
+        el.textContent = k + ": " + item.o[k];
         el.className = 'opt';
       });
+      document.getElementById('b50').disabled = false;
       startTimer();
     }
 
     function startTimer() {
-      clearInterval(timerInterval);
-      timeLeft = 25;
-      document.getElementById('timer').textContent = `Vaxt: ${timeLeft}s`;
-      timerInterval = setInterval(() => {
-        timeLeft -= 1;
-        document.getElementById('timer').textContent = `Vaxt: ${Math.max(0, timeLeft)}s`;
-        if (timeLeft <= 0) clearInterval(timerInterval);
+      clearInterval(intv);
+      sec = 30;
+      document.getElementById('timer').textContent = sec + "s";
+      intv = setInterval(() => {
+        sec--;
+        document.getElementById('timer').textContent = Math.max(0, sec) + "s";
+        if (sec <= 0) clearInterval(intv);
       }, 1000);
     }
 
-    function checkAnswer(choice) {
-      const item = questions[qIndex % questions.length];
-      ['A', 'B', 'C', 'D'].forEach((k) => {
+    function answer(ch) {
+      const item = qs[idx % qs.length];
+      ['A', 'B', 'C', 'D'].forEach(k => {
         const el = document.getElementById('opt' + k);
-        if (k === item.ans) el.classList.add('correct');
-        else if (k === choice) el.classList.add('wrong');
+        if (k === item.a) el.classList.add('ok');
+        else if (k === ch) el.classList.add('no');
       });
     }
 
-    function use5050() {
-      const item = questions[qIndex % questions.length];
-      const wrongKeys = ['A', 'B', 'C', 'D'].filter((k) => k !== item.ans).slice(0, 2);
-      wrongKeys.forEach((k) => document.getElementById('opt' + k).classList.add('hidden'));
-      document.getElementById('btn5050').disabled = true;
+    function fiftyFifty() {
+      const item = qs[idx % qs.length];
+      const wrong = ['A', 'B', 'C', 'D'].filter(k => k !== item.a).slice(0, 2);
+      wrong.forEach(k => document.getElementById('opt' + k).classList.add('dim'));
+      document.getElementById('b50').disabled = true;
     }
 
-    function nextQuestion() {
-      qIndex += 1;
-      document.getElementById('btn5050').disabled = false;
-      renderQuestion();
-      resetVotes();
+    function addVote(ch) {
+      votes[ch]++;
+      drawVotes();
     }
 
-    function updatePollUI(stats) {
-      document.getElementById('totalVotes').textContent = stats.total || 0;
-      ['A', 'B', 'C', 'D'].forEach((k) => {
-        const p = (stats.percents && stats.percents[k]) || 0;
-        document.getElementById('pct' + k).textContent = p + '%';
-        document.getElementById('bar' + k).style.width = p + '%';
+    function clearVotes() {
+      votes = { A: 0, B: 0, C: 0, D: 0 };
+      drawVotes();
+    }
+
+    function drawVotes() {
+      const sum = votes.A + votes.B + votes.C + votes.D;
+      document.getElementById('total').textContent = sum;
+      ['A', 'B', 'C', 'D'].forEach(k => {
+        const pct = sum === 0 ? 0 : Math.round((votes[k] / sum) * 100);
+        document.getElementById('p' + k).textContent = pct + "%";
+        document.getElementById('f' + k).style.width = pct + "%";
       });
     }
 
-    async function resetVotes() {
-      updatePollUI({ total: 0, percents: { A: 0, B: 0, C: 0, D: 0 } });
-      const base = getBaseUrl();
-      if (!base) return;
-      try { await fetch(base + '/reset', { method: 'POST' }); } catch (e) {}
+    function nextQ() {
+      idx++;
+      clearVotes();
+      render();
     }
 
-    async function testSim() {
-      const base = getBaseUrl();
-      const choices = ['A', 'B', 'C', 'D'];
-      const pick = choices[Math.floor(Math.random() * choices.length)];
-      if (!base) {
-        updatePollUI({ total: 1, percents: { A: pick==='A'?100:0, B: pick==='B'?100:0, C: pick==='C'?100:0, D: pick==='D'?100:0 } });
-        return;
-      }
-      try {
-        await fetch(base + '/test-vote', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ user: 'u_' + Date.now(), choice: pick })
-        });
-      } catch (e) {}
-    }
-
-    function connectServer() {
-      const base = getBaseUrl();
-      if (!base) return;
-      const wsUrl = base.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:');
-      if (socket) socket.close();
-
-      socket = new WebSocket(wsUrl);
-      document.getElementById('connStatus').textContent = 'Qoşulur...';
-
-      socket.onopen = () => {
-        document.getElementById('connStatus').textContent = 'Qoşuldu: ' + base;
-      };
-      socket.onmessage = (ev) => {
-        try {
-          const data = JSON.parse(ev.data);
-          if (data.type === 'votes') updatePollUI(data);
-          if (data.type === 'status') document.getElementById('connStatus').textContent = data.text;
-        } catch (e) {}
-      };
-      socket.onerror = () => {
-        document.getElementById('connStatus').textContent = 'Bağlantı xətası — server linkini yoxla.';
-      };
-    }
-
-    const saved = localStorage.getItem('milyoncu_server');
-    if (saved) {
-      document.getElementById('serverUrl').value = saved;
-      connectServer();
-    }
-    renderQuestion();
+    render();
   </script>
 </body>
 </html>
