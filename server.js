@@ -14,29 +14,51 @@ app.use((req, res, next) => {
   next();
 });
 
-const TIKTOK_USERNAME = process.env.TIKTOK_USERNAME || '';
-
+let currentTikTok = null;
+let connectedUser = '';
 let votes = { A: 0, B: 0, C: 0, D: 0 };
-let userVotes = {}; // hər izləyici üçün son səs
+let userVotes = {}; // hər izləyicinin (uniqueId) son seçimi
 
-function getStats() {
+function calcStats() {
   const total = votes.A + votes.B + votes.C + votes.D;
-  const pct = (n) => (total === 0 ? 0 : Math.round((n / total) * 100));
+  if (total === 0) {
+    return {
+      type: 'votes',
+      total: 0,
+      counts: { A: 0, B: 0, C: 0, D: 0 },
+      percents: { A: 0, B: 0, C: 0, D: 0 }
+    };
+  }
+
+  // Dəqiq faiz hesablama (yuvarlaqlaşdırma fərqini ən böyük paya əlavə edir ki cəm 100% olsun)
+  const keys = ['A', 'B', 'C', 'D'];
+  const raw = keys.map((k) => ({
+    key: k,
+    exact: (votes[k] / total) * 100,
+    floor: Math.floor((votes[k] / total) * 100)
+  }));
+
+  let remainder = 100 - raw.reduce((s, x) => s + x.floor, 0);
+  raw.sort((a, b) => (b.exact - b.floor) - (a.exact - a.floor));
+  for (let i = 0; i < remainder; i++) {
+    raw[i].floor += 1;
+  }
+
+  const percents = { A: 0, B: 0, C: 0, D: 0 };
+  raw.forEach((x) => {
+    percents[x.key] = x.floor;
+  });
+
   return {
     type: 'votes',
     total,
-    counts: votes,
-    percents: {
-      A: pct(votes.A),
-      B: pct(votes.B),
-      C: pct(votes.C),
-      D: pct(votes.D)
-    }
+    counts: { ...votes },
+    percents
   };
 }
 
-function broadcast(data) {
-  const msg = JSON.stringify(data);
+function broadcast(payload) {
+  const msg = JSON.stringify(payload);
   wss.clients.forEach((client) => {
     if (client.readyState === WebSocket.OPEN) {
       client.send(msg);
@@ -44,68 +66,100 @@ function broadcast(data) {
   });
 }
 
-function registerVote(userId, choice) {
-  const clean = String(choice || '').trim().toUpperCase();
-  if (!['A', 'B', 'C', 'D'].includes(clean)) return;
+function extractChoice(text) {
+  const clean = String(text || '').trim().toUpperCase();
+  // Şərh "A", "a", "A)", "A.", "A variantı" kimi başlayırsa tutur
+  const match = clean.match(/^([ABCD])(?:[\s\)\.\!\:\-]|$)/);
+  return match ? match[1] : null;
+}
+
+function handleCommentVote(userId, commentText) {
+  const choice = extractChoice(commentText);
+  if (!choice) return;
 
   const prev = userVotes[userId];
+  if (prev === choice) return; // eyni variantı təkrar yazıbsa sayma
+
   if (prev && votes[prev] > 0) {
     votes[prev] -= 1;
   }
-  userVotes[userId] = clean;
-  votes[clean] += 1;
+  userVotes[userId] = choice;
+  votes[choice] += 1;
 
-  broadcast(getStats());
+  broadcast(calcStats());
 }
 
-// Səsləri sıfırlamaq üçün endpoint
+async function connectToTikTok(username) {
+  const cleanUser = String(username || '').replace(/^@/, '').trim();
+  if (!cleanUser) return { ok: false, error: 'İstifadəçi adı boşdur' };
+
+  if (currentTikTok) {
+    try { currentTikTok.disconnect(); } catch (e) {}
+    currentTikTok = null;
+  }
+
+  connectedUser = cleanUser;
+  const conn = new WebcastPushConnection(cleanUser, {
+    processInitialData: false,
+    enableExtendedGiftInfo: false
+  });
+
+  conn.on('chat', (data) => {
+    const uid = data.uniqueId || String(data.userId || data.nickname || '');
+    if (uid) {
+      handleCommentVote(uid, data.comment);
+    }
+  });
+
+  conn.on('disconnected', () => {
+    broadcast({ type: 'status', connected: false, text: 'TikTok bağlantısı kəsildi (@' + cleanUser + ')' });
+  });
+
+  try {
+    const state = await conn.connect();
+    currentTikTok = conn;
+    const msg = 'CANLI QOŞULDU: @' + cleanUser + ' (Otaq: ' + state.roomId + ')';
+    broadcast({ type: 'status', connected: true, text: msg });
+    return { ok: true, message: msg };
+  } catch (err) {
+    const errMsg = 'Qoşulmadı (@' + cleanUser + '): Canlı yayım açıq olmalıdır.';
+    broadcast({ type: 'status', connected: false, text: errMsg });
+    return { ok: false, error: errMsg };
+  }
+}
+
+// Oyundan birbaşa TikTok hesabına bağlanmaq üçün endpoint
+app.post('/connect-tiktok', async (req, res) => {
+  const result = await connectToTikTok(req.body && req.body.username);
+  res.json(result);
+});
+
+// Növbəti suala keçəndə səsləri sıfırlamaq
 app.post('/reset', (req, res) => {
   votes = { A: 0, B: 0, C: 0, D: 0 };
   userVotes = {};
-  broadcast(getStats());
+  broadcast(calcStats());
   res.json({ ok: true });
 });
 
-// Test üçün səs göndərmək (canlı yayımda olmasan belə yoxlamaq üçün)
-app.post('/test-vote', (req, res) => {
-  const { user = 'test_user', choice = 'A' } = req.body || {};
-  registerVote(user, choice);
-  res.json({ ok: true, stats: getStats() });
-});
-
 app.get('/', (req, res) => {
-  res.send('Milyoncu Live Server işləyir!');
+  res.send('TikTok Milyonçu Avtomatik Chat Serveri Aktivdir');
 });
 
 wss.on('connection', (ws) => {
-  ws.send(JSON.stringify(getStats()));
+  ws.send(JSON.stringify(calcStats()));
+  if (connectedUser) {
+    ws.send(JSON.stringify({
+      type: 'status',
+      connected: Boolean(currentTikTok),
+      text: currentTikTok ? 'CANLI QOŞULDU: @' + connectedUser : 'Gözlənilir: @' + connectedUser
+    }));
+  }
 });
 
-if (TIKTOK_USERNAME) {
-  const tiktokLive = new WebcastPushConnection(TIKTOK_USERNAME);
-
-  tiktokLive
-    .connect()
-    .then((state) => {
-      console.log('TikTok LIVE qoşuldu:', state.roomId);
-      broadcast({ type: 'status', text: 'TikTok LIVE qoşuldu: @' + TIKTOK_USERNAME });
-    })
-    .catch((err) => {
-      console.log('TikTok qoşulma xətası:', err.message);
-      broadcast({ type: 'status', text: 'TikTok LIVE gözlənilir (yayım aktiv olmalıdır)' });
-    });
-
-  tiktokLive.on('chat', (data) => {
-    const comment = (data.comment || '').trim().toUpperCase();
-    if (['A', 'B', 'C', 'D'].includes(comment)) {
-      registerVote(data.uniqueId || data.nickname || Math.random().toString(), comment);
-    }
-  });
-} else {
-  console.log('TIKTOK_USERNAME təyin edilməyib.');
+if (process.env.TIKTOK_USERNAME) {
+  connectToTikTok(process.env.TIKTOK_USERNAME);
 }
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-  console.log('Server port:', PORT);
-});
+server.listen(PORT, () => console.log('Server işə düşdü:', PORT));
