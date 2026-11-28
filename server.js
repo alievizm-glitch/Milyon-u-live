@@ -1,7 +1,8 @@
 const express = require('express');
 const http = require('http');
+const https = require('https');
 const WebSocket = require('ws');
-const { execSync } = require('child_process');
+const zlib = require('zlib');
 
 const app = express();
 const server = http.createServer(app);
@@ -14,8 +15,10 @@ app.use((req, res, next) => {
   next();
 });
 
-let currentTikTok = null;
+let currentPollTimer = null;
 let connectedUser = '';
+let activeRoomId = '';
+let seenCommentIds = new Set();
 let votes = { A: 0, B: 0, C: 0, D: 0 };
 let userVotes = {};
 
@@ -87,87 +90,147 @@ function handleCommentVote(userId, commentText) {
   broadcast(calcStats());
 }
 
-function loadConnectorWithDetail() {
-  try {
-    return { pkg: require('tiktok-live-connector'), installErr: null };
-  } catch (e) {
+function httpsRequest(url, extraHeaders = {}) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(
+      url,
+      {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          'Accept': 'application/json, text/plain, */*',
+          'Accept-Language': 'en-US,en;q=0.9',
+          'Referer': 'https://www.tiktok.com/',
+          ...extraHeaders
+        },
+        timeout: 12000
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (d) => chunks.push(d));
+        res.on('end', () => {
+          const buf = Buffer.concat(chunks);
+          const enc = (res.headers['content-encoding'] || '').toLowerCase();
+          const finish = (decodedBuf) => {
+            resolve({
+              status: res.statusCode || 0,
+              text: decodedBuf.toString('utf8')
+            });
+          };
+          if (enc === 'gzip') {
+            zlib.gunzip(buf, (err, out) => finish(err ? buf : out));
+          } else if (enc === 'deflate') {
+            zlib.inflate(buf, (err, out) => finish(err ? buf : out));
+          } else if (enc === 'br') {
+            zlib.brotliDecompress(buf, (err, out) => finish(err ? buf : out));
+          } else {
+            finish(buf);
+          }
+        });
+      }
+    );
+    req.on('timeout', () => {
+      req.destroy();
+      reject(new Error('İstek zaman aşımına uğradı'));
+    });
+    req.on('error', reject);
+  });
+}
+
+async function fetchRoomId(username) {
+  const livePage = await httpsRequest(`https://www.tiktok.com/@${encodeURIComponent(username)}/live`);
+  const roomMatch =
+    livePage.text.match(/"roomId"\s*:\s*"(\d+)"/) ||
+    livePage.text.match(/room_id=(\d+)/) ||
+    livePage.text.match(/"room_id"\s*:\s*"(\d+)"/);
+
+  if (roomMatch && roomMatch[1]) {
+    return roomMatch[1];
+  }
+
+  const profilePage = await httpsRequest(`https://www.tiktok.com/@${encodeURIComponent(username)}`);
+  const profileMatch =
+    profilePage.text.match(/"roomId"\s*:\s*"(\d+)"/) ||
+    profilePage.text.match(/"room_id"\s*:\s*"(\d+)"/);
+
+  if (profileMatch && profileMatch[1]) {
+    return profileMatch[1];
+  }
+
+  throw new Error('Canlı yayın odası bulunamadı (yayın açık olmayabilir veya erişim kısıtlı)');
+}
+
+async function pollComments(roomId) {
+  const endpoints = [
+    `https://webcast.tiktok.com/webcast/chat/list/?room_id=${encodeURIComponent(roomId)}&count=20`,
+    `https://webcast16-normal-useast5.tiktokv.us/webcast/chat/list/?room_id=${encodeURIComponent(roomId)}&count=20`
+  ];
+
+  for (const url of endpoints) {
     try {
-      execSync('npm install --no-save tiktok-live-connector@^1.2.5', {
-        stdio: 'pipe',
-        timeout: 60000
-      });
-      return { pkg: require('tiktok-live-connector'), installErr: null };
-    } catch (err) {
-      const detail =
-        (err && err.stderr && err.stderr.toString().trim().slice(-140)) ||
-        (err && err.message) ||
-        'npm install xetasi';
-      return { pkg: null, installErr: detail };
+      const resp = await httpsRequest(url);
+      if (resp.status >= 200 && resp.status < 300) {
+        const data = JSON.parse(resp.text);
+        const list =
+          (data && data.data && (Array.isArray(data.data.messages) ? data.data.messages : Array.isArray(data.data) ? data.data : [])) ||
+          [];
+
+        for (const item of list) {
+          const msgId = String(item.msg_id || item.id || item.create_time || '');
+          const comment = item.content || item.comment || (item.common && item.common.describe) || '';
+          const userObj = item.user || item.user_info || {};
+          const uid = String(userObj.unique_id || userObj.id || item.user_id || '');
+          const dedupKey = `${msgId}|${uid}|${comment}`;
+
+          if (comment && uid && !seenCommentIds.has(dedupKey)) {
+            seenCommentIds.add(dedupKey);
+            if (seenCommentIds.size > 5000) {
+              seenCommentIds.clear();
+            }
+            handleCommentVote(uid, comment);
+          }
+        }
+        return;
+      }
+    } catch (e) {
+      // Alternatif uç noktayı dene
     }
   }
 }
 
-function getConnectorClass(pkg) {
-  if (!pkg) return null;
-  return (
-    pkg.WebcastPushConnection ||
-    pkg.TikTokLiveConnection ||
-    (pkg.default && (pkg.default.WebcastPushConnection || pkg.default.TikTokLiveConnection)) ||
-    pkg.default ||
-    pkg
-  );
+function stopPolling() {
+  if (currentPollTimer) {
+    clearInterval(currentPollTimer);
+    currentPollTimer = null;
+  }
 }
 
 async function connectToTikTok(username) {
   const cleanUser = String(username || '').replace(/^@/, '').trim();
-  if (!cleanUser) return { ok: false, error: 'İstifadəçi adı boşdur' };
-
-  if (currentTikTok) {
-    try { currentTikTok.disconnect(); } catch (e) {}
-    currentTikTok = null;
+  if (!cleanUser) {
+    return { ok: false, error: 'İstifadəçi adı boşdur' };
   }
 
+  stopPolling();
+  activeRoomId = '';
+  seenCommentIds.clear();
   connectedUser = cleanUser;
 
-  const { pkg, installErr } = loadConnectorWithDetail();
-  if (!pkg) {
-    const errMsg = 'Paket qurulmadı (@' + cleanUser + '): ' + installErr;
-    broadcast({ type: 'status', connected: false, text: errMsg });
-    return { ok: false, error: errMsg };
-  }
-
   try {
-    const Connector = getConnectorClass(pkg);
-    if (typeof Connector !== 'function') {
-      throw new Error('Connector funksiyasi tapilmadi');
-    }
+    const roomId = await fetchRoomId(cleanUser);
+    activeRoomId = roomId;
 
-    const conn = new Connector(cleanUser, {
-      processInitialData: false,
-      enableExtendedGiftInfo: false
-    });
+    await pollComments(roomId);
+    currentPollTimer = setInterval(() => {
+      pollComments(roomId).catch(() => {});
+    }, 2000);
 
-    conn.on('chat', (data) => {
-      const uid = data.uniqueId || String(data.userId || data.nickname || '');
-      if (uid) {
-        handleCommentVote(uid, data.comment);
-      }
-    });
-
-    conn.on('disconnected', () => {
-      broadcast({ type: 'status', connected: false, text: 'TikTok bağlantısı kəsildi (@' + cleanUser + ')' });
-    });
-
-    conn.on('error', () => {});
-
-    const state = await conn.connect();
-    currentTikTok = conn;
-    const msg = 'CANLI QOŞULDU: @' + cleanUser + ' (Otaq: ' + state.roomId + ')';
+    const msg = `CANLI QOŞULDU: @${cleanUser} (Otaq: ${roomId})`;
     broadcast({ type: 'status', connected: true, text: msg });
     return { ok: true, message: msg };
   } catch (err) {
     const reason = (err && err.message) || 'Bağlantı xətası';
-    const errMsg = 'Qoşulmadı (@' + cleanUser + '): ' + reason;
+    const errMsg = `Qoşulmadı (@${cleanUser}): ${reason}`;
     broadcast({ type: 'status', connected: false, text: errMsg });
     return { ok: false, error: errMsg };
   }
@@ -198,8 +261,10 @@ wss.on('connection', (ws) => {
   if (connectedUser) {
     ws.send(JSON.stringify({
       type: 'status',
-      connected: Boolean(currentTikTok),
-      text: currentTikTok ? 'CANLI QOŞULDU: @' + connectedUser : 'Gözlənilir: @' + connectedUser
+      connected: Boolean(activeRoomId),
+      text: activeRoomId
+        ? `CANLI QOŞULDU: @${connectedUser} (Otaq: ${activeRoomId})`
+        : `Gözlənilir: @${connectedUser}`
     }));
   }
 });
