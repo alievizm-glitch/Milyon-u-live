@@ -1,7 +1,13 @@
 const express = require('express');
 const http = require('http');
 const WebSocket = require('ws');
-const { WebcastPushConnection } = require('tiktok-live-connector');
+
+let TikTokConnector = null;
+try {
+  TikTokConnector = require('tiktok-live-connector');
+} catch (err) {
+  console.error('tiktok-live-connector yuklenemedi:', err.message);
+}
 
 const app = express();
 const server = http.createServer(app);
@@ -87,6 +93,23 @@ function handleCommentVote(userId, commentText) {
   broadcast(calcStats());
 }
 
+function createTikTokClient(username) {
+  if (!TikTokConnector) {
+    throw new Error('tiktok-live-connector kutuphanesi bulunamadi');
+  }
+
+  const ConnectionClass =
+    TikTokConnector.WebcastPushConnection ||
+    TikTokConnector.TikTokLiveConnection ||
+    TikTokConnector.default ||
+    TikTokConnector;
+
+  return new ConnectionClass(username, {
+    processInitialData: false,
+    enableExtendedGiftInfo: false
+  });
+}
+
 async function connectToTikTok(username) {
   const cleanUser = String(username || '').replace(/^@/, '').trim();
   if (!cleanUser) return { ok: false, error: 'İstifadəçi adı boşdur' };
@@ -97,34 +120,25 @@ async function connectToTikTok(username) {
   }
 
   connectedUser = cleanUser;
-  const conn = new WebcastPushConnection(cleanUser, {
-    processInitialData: false,
-    enableExtendedGiftInfo: false
-  });
-
-  conn.on('chat', (data) => {
-    const uid = data.uniqueId || String(data.userId || data.nickname || '');
-    if (uid) {
-      handleCommentVote(uid, data.comment);
-    }
-  });
-
-  conn.on('disconnected', () => {
-    broadcast({ type: 'status', connected: false, text: 'TikTok bağlantısı kəsildi (@' + cleanUser + ')' });
-  });
-
-  conn.on('error', () => {
-    // Bağlantı xətalarında prosesin çökməməsi üçün
-  });
-  process.on('uncaughtException', (err) => {
-  console.error('Uncaught Exception:', err);
-});
-
-process.on('unhandledRejection', (reason) => {
-  console.error('Unhandled Rejection:', reason);
-});
 
   try {
+    const conn = createTikTokClient(cleanUser);
+
+    conn.on('chat', (data) => {
+      const uid = data.uniqueId || String(data.userId || data.nickname || '');
+      if (uid) {
+        handleCommentVote(uid, data.comment);
+      }
+    });
+
+    conn.on('disconnected', () => {
+      broadcast({ type: 'status', connected: false, text: 'TikTok bağlantısı kəsildi (@' + cleanUser + ')' });
+    });
+
+    conn.on('error', (err) => {
+      console.error('TikTok event hatasi:', err && err.message ? err.message : err);
+    });
+
     const state = await conn.connect();
     currentTikTok = conn;
     const msg = 'CANLI QOŞULDU: @' + cleanUser + ' (Otaq: ' + state.roomId + ')';
@@ -168,11 +182,20 @@ wss.on('connection', (ws) => {
   }
 });
 
-if (process.env.TIKTOK_USERNAME) {
-  connectToTikTok(process.env.TIKTOK_USERNAME);
-}
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught Exception:', err);
+});
 
-const PORT = process.env.PORT || 8080;
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled Rejection:', reason);
+});
+
+const PORT = Number(process.env.PORT) || 8080;
 server.listen(PORT, '0.0.0.0', () => {
-  console.log('Server port:', PORT);
+  console.log('Server calisiyor, port:', PORT);
+  if (process.env.TIKTOK_USERNAME) {
+    connectToTikTok(process.env.TIKTOK_USERNAME).catch((err) => {
+      console.error('Ilk TikTok baglanti hatasi:', err);
+    });
+  }
 });
