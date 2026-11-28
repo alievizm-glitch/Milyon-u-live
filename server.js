@@ -116,6 +116,13 @@ async function connectToTikTok(username) {
   conn.on('error', () => {
     // Bağlantı xətalarında prosesin çökməməsi üçün
   });
+  process.on('uncaughtException', (err) => {
+  console.error('Uncaught Exception:', err);
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled Rejection:', reason);
+});
 
   try {
     const state = await conn.connect();
