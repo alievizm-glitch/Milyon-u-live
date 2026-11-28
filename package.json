@@ -8,6 +8,6 @@
   "dependencies": {
     "express": "^4.19.2",
     "ws": "^8.17.1",
-    "tiktok-live-connector": "^1.2.4"
+    "tiktok-live-connector": "latest"
   }
 }
