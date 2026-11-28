@@ -17,7 +17,7 @@ app.use((req, res, next) => {
 let currentTikTok = null;
 let connectedUser = '';
 let votes = { A: 0, B: 0, C: 0, D: 0 };
-let userVotes = {}; // hər izləyicinin (uniqueId) son seçimi
+let userVotes = {};
 
 function calcStats() {
   const total = votes.A + votes.B + votes.C + votes.D;
@@ -30,7 +30,6 @@ function calcStats() {
     };
   }
 
-  // Dəqiq faiz hesablama (yuvarlaqlaşdırma fərqini ən böyük paya əlavə edir ki cəm 100% olsun)
   const keys = ['A', 'B', 'C', 'D'];
   const raw = keys.map((k) => ({
     key: k,
@@ -68,7 +67,6 @@ function broadcast(payload) {
 
 function extractChoice(text) {
   const clean = String(text || '').trim().toUpperCase();
-  // Şərh "A", "a", "A)", "A.", "A variantı" kimi başlayırsa tutur
   const match = clean.match(/^([ABCD])(?:[\s\)\.\!\:\-]|$)/);
   return match ? match[1] : null;
 }
@@ -78,7 +76,7 @@ function handleCommentVote(userId, commentText) {
   if (!choice) return;
 
   const prev = userVotes[userId];
-  if (prev === choice) return; // eyni variantı təkrar yazıbsa sayma
+  if (prev === choice) return;
 
   if (prev && votes[prev] > 0) {
     votes[prev] -= 1;
@@ -115,6 +113,10 @@ async function connectToTikTok(username) {
     broadcast({ type: 'status', connected: false, text: 'TikTok bağlantısı kəsildi (@' + cleanUser + ')' });
   });
 
+  conn.on('error', () => {
+    // Bağlantı xətalarında prosesin çökməməsi üçün
+  });
+
   try {
     const state = await conn.connect();
     currentTikTok = conn;
@@ -128,13 +130,11 @@ async function connectToTikTok(username) {
   }
 }
 
-// Oyundan birbaşa TikTok hesabına bağlanmaq üçün endpoint
 app.post('/connect-tiktok', async (req, res) => {
   const result = await connectToTikTok(req.body && req.body.username);
   res.json(result);
 });
 
-// Növbəti suala keçəndə səsləri sıfırlamaq
 app.post('/reset', (req, res) => {
   votes = { A: 0, B: 0, C: 0, D: 0 };
   userVotes = {};
@@ -143,7 +143,11 @@ app.post('/reset', (req, res) => {
 });
 
 app.get('/', (req, res) => {
-  res.send('TikTok Milyonçu Avtomatik Chat Serveri Aktivdir');
+  res.status(200).send('OK - TikTok Milyoncu Serveri Aktivdir');
+});
+
+app.get('/health', (req, res) => {
+  res.status(200).json({ ok: true });
 });
 
 wss.on('connection', (ws) => {
@@ -161,5 +165,7 @@ if (process.env.TIKTOK_USERNAME) {
   connectToTikTok(process.env.TIKTOK_USERNAME);
 }
 
-const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log('Server işə düşdü:', PORT));
+const PORT = process.env.PORT || 8080;
+server.listen(PORT, '0.0.0.0', () => {
+  console.log('Server port:', PORT);
+});
