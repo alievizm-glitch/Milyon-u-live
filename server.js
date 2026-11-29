@@ -70,7 +70,7 @@ function broadcast(payload) {
 
 function extractChoice(text) {
   const clean = String(text || '').trim().toUpperCase();
-  const match = clean.match(/^([ABCD])(?:[\s\)\.\!\:\-]|$)/);
+  const match = clean.match(/^\(?([ABCD])(?:[\s\)\.\!\:\-]|$)/);
   return match ? match[1] : null;
 }
 
@@ -87,6 +87,7 @@ function handleCommentVote(userId, commentText) {
   userVotes[userId] = choice;
   votes[choice] += 1;
 
+  console.log('VOTE_REGISTERED:', userId, choice, 'FROM:', commentText);
   broadcast(calcStats());
 }
 
@@ -160,10 +161,48 @@ async function fetchRoomId(username) {
   throw new Error('Canlı yayın odası bulunamadı (yayın açık olmayabilir veya erişim kısıtlı)');
 }
 
+function parseMessagesFromObject(obj, out = []) {
+  if (!obj || typeof obj !== 'object') return out;
+  if (Array.isArray(obj)) {
+    for (const item of obj) {
+      parseMessagesFromObject(item, out);
+    }
+    return out;
+  }
+
+  const possibleComment =
+    typeof obj.content === 'string'
+      ? obj.content
+      : typeof obj.comment === 'string'
+      ? obj.comment
+      : typeof obj.text === 'string'
+      ? obj.text
+      : null;
+
+  const userObj = obj.user || obj.user_info || obj.sender || {};
+  const uid =
+    (typeof userObj.unique_id === 'string' && userObj.unique_id) ||
+    (typeof userObj.id !== 'undefined' && String(userObj.id)) ||
+    (typeof obj.user_id !== 'undefined' && String(obj.user_id)) ||
+    '';
+
+  if (possibleComment && uid) {
+    const msgId = String(obj.msg_id || obj.id || obj.create_time || '');
+    out.push({ msgId, uid, comment: possibleComment });
+  }
+
+  for (const key of Object.keys(obj)) {
+    if (obj[key] && typeof obj[key] === 'object') {
+      parseMessagesFromObject(obj[key], out);
+    }
+  }
+  return out;
+}
+
 async function pollComments(roomId) {
   const endpoints = [
-    `https://webcast.tiktok.com/webcast/chat/list/?room_id=${encodeURIComponent(roomId)}&count=20`,
-    `https://webcast16-normal-useast5.tiktokv.us/webcast/chat/list/?room_id=${encodeURIComponent(roomId)}&count=20`
+    `https://webcast.tiktok.com/webcast/chat/list/?room_id=${encodeURIComponent(roomId)}&count=30`,
+    `https://webcast16-normal-useast5.tiktokv.us/webcast/chat/list/?room_id=${encodeURIComponent(roomId)}&count=30`
   ];
 
   for (const url of endpoints) {
@@ -171,23 +210,17 @@ async function pollComments(roomId) {
       const resp = await httpsRequest(url);
       if (resp.status >= 200 && resp.status < 300) {
         const data = JSON.parse(resp.text);
-        const list =
-          (data && data.data && (Array.isArray(data.data.messages) ? data.data.messages : Array.isArray(data.data) ? data.data : [])) ||
-          [];
+        const extracted = parseMessagesFromObject(data, []);
 
-        for (const item of list) {
-          const msgId = String(item.msg_id || item.id || item.create_time || '');
-          const comment = item.content || item.comment || (item.common && item.common.describe) || '';
-          const userObj = item.user || item.user_info || {};
-          const uid = String(userObj.unique_id || userObj.id || item.user_id || '');
-          const dedupKey = `${msgId}|${uid}|${comment}`;
-
-          if (comment && uid && !seenCommentIds.has(dedupKey)) {
+        for (const item of extracted) {
+          const dedupKey = `${item.msgId}|${item.uid}|${item.comment}`;
+          if (!seenCommentIds.has(dedupKey)) {
             seenCommentIds.add(dedupKey);
             if (seenCommentIds.size > 5000) {
               seenCommentIds.clear();
             }
-            handleCommentVote(uid, comment);
+            console.log('CHAT_MSG:', item.uid, '->', item.comment);
+            handleCommentVote(item.uid, item.comment);
           }
         }
         return;
@@ -223,7 +256,7 @@ async function connectToTikTok(username) {
     await pollComments(roomId);
     currentPollTimer = setInterval(() => {
       pollComments(roomId).catch(() => {});
-    }, 2000);
+    }, 1500);
 
     const msg = `CANLI QOŞULDU: @${cleanUser} (Otaq: ${roomId})`;
     broadcast({ type: 'status', connected: true, text: msg });
