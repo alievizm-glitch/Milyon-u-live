@@ -99,8 +99,8 @@ function httpsRequest(url, extraHeaders = {}) {
         headers: {
           'User-Agent':
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-          'Accept': 'application/json, text/plain, */*',
-          'Accept-Language': 'en-US,en;q=0.9',
+          'Accept': 'application/json, text/html, */*',
+          'Accept-Language': 'az,tr;q=0.9,en-US;q=0.8,en;q=0.7',
           'Referer': 'https://www.tiktok.com/',
           ...extraHeaders
         },
@@ -158,7 +158,7 @@ async function fetchRoomId(username) {
     return profileMatch[1];
   }
 
-  throw new Error('Canlı yayın odası bulunamadı (yayın açık olmayabilir veya erişim kısıtlı)');
+  throw new Error('Canlı yayın odası bulunamadı');
 }
 
 function parseMessagesFromObject(obj, out = []) {
@@ -202,31 +202,37 @@ function parseMessagesFromObject(obj, out = []) {
 async function pollComments(roomId) {
   const endpoints = [
     `https://webcast.tiktok.com/webcast/chat/list/?room_id=${encodeURIComponent(roomId)}&count=30`,
+    `https://webcast.tiktok.com/webcast/im/fetch/?room_id=${encodeURIComponent(roomId)}&cursor=0`,
     `https://webcast16-normal-useast5.tiktokv.us/webcast/chat/list/?room_id=${encodeURIComponent(roomId)}&count=30`
   ];
 
   for (const url of endpoints) {
     try {
       const resp = await httpsRequest(url);
+      console.log('POLL_STATUS:', resp.status, 'URL_TYPE:', url.includes('/im/fetch') ? 'IM' : 'CHAT');
       if (resp.status >= 200 && resp.status < 300) {
-        const data = JSON.parse(resp.text);
-        const extracted = parseMessagesFromObject(data, []);
+        try {
+          const data = JSON.parse(resp.text);
+          const extracted = parseMessagesFromObject(data, []);
+          console.log('EXTRACTED_COUNT:', extracted.length);
 
-        for (const item of extracted) {
-          const dedupKey = `${item.msgId}|${item.uid}|${item.comment}`;
-          if (!seenCommentIds.has(dedupKey)) {
-            seenCommentIds.add(dedupKey);
-            if (seenCommentIds.size > 5000) {
-              seenCommentIds.clear();
+          for (const item of extracted) {
+            const dedupKey = `${item.msgId}|${item.uid}|${item.comment}`;
+            if (!seenCommentIds.has(dedupKey)) {
+              seenCommentIds.add(dedupKey);
+              if (seenCommentIds.size > 5000) {
+                seenCommentIds.clear();
+              }
+              console.log('CHAT_MSG:', item.uid, '->', item.comment);
+              handleCommentVote(item.uid, item.comment);
             }
-            console.log('CHAT_MSG:', item.uid, '->', item.comment);
-            handleCommentVote(item.uid, item.comment);
           }
+        } catch (parseErr) {
+          console.log('NON_JSON_LEN:', resp.text.length);
         }
-        return;
       }
     } catch (e) {
-      // Alternatif uç noktayı dene
+      console.log('POLL_ERR:', e.message);
     }
   }
 }
@@ -256,7 +262,7 @@ async function connectToTikTok(username) {
     await pollComments(roomId);
     currentPollTimer = setInterval(() => {
       pollComments(roomId).catch(() => {});
-    }, 1500);
+    }, 2000);
 
     const msg = `CANLI QOŞULDU: @${cleanUser} (Otaq: ${roomId})`;
     broadcast({ type: 'status', connected: true, text: msg });
